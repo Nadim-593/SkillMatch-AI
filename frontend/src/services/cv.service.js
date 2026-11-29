@@ -31,4 +31,9 @@ export const cvService = {
     const res = await api.put('/candidates/profile/skills', payload);
     return res.data;
   },
+
+  async getDashboardSummary() {
+    const res = await api.get('/candidates/dashboard-summary');
+    return res.data;
+  },
 };
