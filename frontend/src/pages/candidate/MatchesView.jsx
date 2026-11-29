@@ -54,11 +54,10 @@ export default function MatchesView() {
       const data = await matchService.getRankedJobs();
       if (data.success) {
         setRankedJobs(data.rankedJobs || []);
-        if (data.hasProfileSkills !== undefined) {
-          setHasProfileSkills(data.hasProfileSkills);
-        }
-        // Auto-select first job if available and none selected
-        if (data.rankedJobs && data.rankedJobs.length > 0 && !selectedJobMatch) {
+        const profileReady = data.hasProfileSkills !== false; // true when backend confirms skills exist
+        setHasProfileSkills(profileReady);
+        // Auto-select first job only when candidate has confirmed skills and a matchId is available
+        if (profileReady && data.rankedJobs && data.rankedJobs.length > 0 && !selectedJobMatch) {
           handleSelectMatch(data.rankedJobs[0]);
         }
       }
@@ -76,6 +75,13 @@ export default function MatchesView() {
   const handleSelectMatch = async (item) => {
     setSelectedJobMatch(item);
     if (!item.job?._id) return;
+
+    // If candidate has no confirmed skills, don't attempt a match API call — the banner already explains it.
+    if (!hasProfileSkills) {
+      setMatchDetails(null);
+      setLearningResources([]);
+      return;
+    }
 
     try {
       setDetailsLoading(true);
@@ -107,7 +113,9 @@ export default function MatchesView() {
         );
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to compute match details');
+      const msg = err.response?.data?.message || 'Failed to compute match details';
+      toast.error(msg);
+      console.error('[MATCH] handleSelectMatch error:', err);
     } finally {
       setDetailsLoading(false);
     }

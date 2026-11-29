@@ -47,6 +47,7 @@ const matchCandidateToJob = async (req, res, next) => {
   try {
     const { jobId, candidateId } = req.body;
     const targetCandidateId = candidateId || req.user._id;
+    console.log(`[MATCH] matchCandidateToJob: candidate=${targetCandidateId} job=${jobId}`);
 
     const job = await Job.findById(jobId);
     if (!job) {
@@ -55,11 +56,19 @@ const matchCandidateToJob = async (req, res, next) => {
 
     const candidateProfile = await CandidateProfile.findOne({ user: targetCandidateId });
     if (!candidateProfile) {
-      return res.status(404).json({ success: false, message: 'Candidate profile not found' });
+      return res.status(404).json({ success: false, message: 'Candidate profile not found. Please upload your CV and save your skills first.' });
+    }
+
+    const confirmedSkills = candidateProfile.confirmedSkills || [];
+    if (confirmedSkills.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'No confirmed skills found. Please upload your CV and save your skill profile before running a match.',
+      });
     }
 
     // Format candidate skills for AI service
-    const candidateSkills = (candidateProfile.confirmedSkills || []).map((s) => ({
+    const candidateSkills = confirmedSkills.map((s) => ({
       skill_name: s.skillName,
       normalized_name: s.normalizedName,
       category: s.category,
@@ -90,8 +99,10 @@ const matchCandidateToJob = async (req, res, next) => {
       confidence: 1.0,
     }));
 
-    const candidateText = `${candidateProfile.headline || ''} ${candidateProfile.summary || ''} ${(candidateProfile.confirmedSkills || []).map((s) => s.evidence).join(' ')}`.trim();
+    const candidateText = `${candidateProfile.headline || ''} ${candidateProfile.summary || ''} ${confirmedSkills.map((s) => s.evidence).join(' ')}`.trim();
     const jobText = `${job.title} ${job.description} ${job.responsibilities || ''}`.trim();
+
+    console.log(`[MATCH] Calling AI service: ${confirmedSkills.length} candidate skills, ${jobReqSkills.length} required, ${jobPrefSkills.length} preferred`);
 
     // Call Python AI microservice for hybrid matching
     const matchResponse = await aiService.calculateMatch({
@@ -104,6 +115,8 @@ const matchCandidateToJob = async (req, res, next) => {
       job_text: jobText,
     });
 
+    console.log(`[MATCH] AI response: overall=${matchResponse.overall_score}, overlap=${matchResponse.skill_overlap_score}, semantic=${matchResponse.semantic_similarity_score}`);
+
     // Retrieve curated learning resources from MongoDB for missing & partial skills
     const missingAndPartial = [
       ...(matchResponse.missing_skills || []),
@@ -111,7 +124,7 @@ const matchCandidateToJob = async (req, res, next) => {
     ];
     const learningResources = await fetchCuratedResourcesForSkills(missingAndPartial);
 
-    // Persist or update MatchResult in MongoDB
+    // Persist or update MatchResult in MongoDB (upsert prevents duplicate key errors)
     const matchDoc = await MatchResult.findOneAndUpdate(
       { candidate: targetCandidateId, job: job._id },
       {
@@ -171,14 +184,19 @@ const matchCandidateToJob = async (req, res, next) => {
 const getRankedJobsForCandidate = async (req, res, next) => {
   try {
     const candidateId = req.user._id;
+    console.log(`[MATCH] getRankedJobsForCandidate called for candidate ${candidateId}`);
+
     const openJobs = await Job.find({ status: 'open' }).populate('recruiter', 'name company');
+    console.log(`[MATCH] Found ${openJobs.length} open jobs`);
 
     if (openJobs.length === 0) {
       return res.status(200).json({ success: true, rankedJobs: [] });
     }
 
     const candidateProfile = await CandidateProfile.findOne({ user: candidateId });
-    const hasProfileSkills = Boolean(candidateProfile && (candidateProfile.confirmedSkills || []).length > 0);
+    const confirmedSkills = candidateProfile?.confirmedSkills || [];
+    const hasProfileSkills = confirmedSkills.length > 0;
+    console.log(`[MATCH] Candidate hasProfileSkills=${hasProfileSkills} (${confirmedSkills.length} skills)`);
 
     if (!hasProfileSkills) {
       // If candidate has not completed skills yet, return jobs unranked
@@ -197,14 +215,15 @@ const getRankedJobsForCandidate = async (req, res, next) => {
     const existingMatches = await MatchResult.find({ candidate: candidateId });
     const matchMap = new Map();
     existingMatches.forEach((m) => matchMap.set(m.job.toString(), m));
+    console.log(`[MATCH] Found ${existingMatches.length} cached match results`);
 
     const rankedList = [];
     for (const job of openJobs) {
       let match = matchMap.get(job._id.toString());
 
       if (!match) {
-        // Compute match on the fly if not cached
-        const candidateSkills = candidateProfile.confirmedSkills.map((s) => ({
+        console.log(`[MATCH] Computing fresh match for job "${job.title}" (${job._id})`);
+        const candidateSkills = confirmedSkills.map((s) => ({
           skill_name: s.skillName,
           normalized_name: s.normalizedName,
           category: s.category,
@@ -232,6 +251,9 @@ const getRankedJobsForCandidate = async (req, res, next) => {
           confidence: 1.0,
         }));
 
+        const candidateText = `${candidateProfile.headline || ''} ${candidateProfile.summary || ''} ${confirmedSkills.map((s) => s.evidence).join(' ')}`.trim();
+        const jobText = `${job.title} ${job.description} ${job.responsibilities || ''}`.trim();
+
         try {
           const matchResponse = await aiService.calculateMatch({
             candidate_id: candidateId.toString(),
@@ -239,23 +261,56 @@ const getRankedJobsForCandidate = async (req, res, next) => {
             candidate_skills: candidateSkills,
             job_required_skills: jobReqSkills,
             job_preferred_skills: jobPrefSkills,
-            candidate_text: `${candidateProfile.headline} ${candidateProfile.summary}`,
-            job_text: `${job.title} ${job.description}`,
+            candidate_text: candidateText,
+            job_text: jobText,
           });
 
-          match = await MatchResult.create({
-            candidate: candidateId,
-            job: job._id,
-            overallScore: matchResponse.overall_score,
-            skillOverlapScore: matchResponse.skill_overlap_score,
-            semanticSimilarityScore: matchResponse.semantic_similarity_score,
-            matchedSkills: matchResponse.matched_skills || [],
-            partialSkills: matchResponse.partial_skills || [],
-            missingSkills: matchResponse.missing_skills || [],
-            explanation: matchResponse.explanation,
-          });
+          console.log(`[MATCH] Job "${job.title}": overallScore=${matchResponse.overall_score}, overlap=${matchResponse.skill_overlap_score}, semantic=${matchResponse.semantic_similarity_score}`);
+
+          // Use upsert to avoid duplicate key errors on concurrent requests or retries
+          match = await MatchResult.findOneAndUpdate(
+            { candidate: candidateId, job: job._id },
+            {
+              candidate: candidateId,
+              job: job._id,
+              overallScore: matchResponse.overall_score,
+              skillOverlapScore: matchResponse.skill_overlap_score,
+              semanticSimilarityScore: matchResponse.semantic_similarity_score,
+              scoringVersion: matchResponse.scoring_version || 'v1.0',
+              matchedSkills: (matchResponse.matched_skills || []).map((s) => ({
+                skillName: s.skill_name,
+                normalizedName: s.normalized_name,
+                category: s.category,
+                status: s.status,
+                explanation: s.explanation,
+                evidence: s.evidence,
+                requirement: s.requirement,
+              })),
+              partialSkills: (matchResponse.partial_skills || []).map((s) => ({
+                skillName: s.skill_name,
+                normalizedName: s.normalized_name,
+                category: s.category,
+                status: s.status,
+                explanation: s.explanation,
+                evidence: s.evidence,
+                requirement: s.requirement,
+              })),
+              missingSkills: (matchResponse.missing_skills || []).map((s) => ({
+                skillName: s.skill_name,
+                normalizedName: s.normalized_name,
+                category: s.category,
+                status: s.status,
+                explanation: s.explanation,
+                evidence: s.evidence,
+                requirement: s.requirement,
+              })),
+              explanation: matchResponse.explanation,
+            },
+            { upsert: true, new: true }
+          );
         } catch (e) {
-          match = { overallScore: 0, skillOverlapScore: 0, semanticSimilarityScore: 0 };
+          console.error(`[MATCH ERROR] Failed to compute match for job "${job.title}": ${e.message}`);
+          match = { overallScore: 0, skillOverlapScore: 0, semanticSimilarityScore: 0, matchedSkills: [], partialSkills: [], missingSkills: [] };
         }
       }
 
@@ -274,6 +329,8 @@ const getRankedJobsForCandidate = async (req, res, next) => {
 
     // Sort by overall fit descending
     rankedList.sort((a, b) => b.overallScore - a.overallScore);
+
+    console.log(`[MATCH] Returning ${rankedList.length} ranked jobs. Top score: ${rankedList[0]?.overallScore ?? 'N/A'}`);
 
     res.status(200).json({
       success: true,
@@ -352,19 +409,48 @@ const getRankedCandidatesForJob = async (req, res, next) => {
             job_text: `${job.title} ${job.description}`,
           });
 
-          match = await MatchResult.create({
-            candidate: cp.user._id,
-            job: job._id,
-            overallScore: matchResponse.overall_score,
-            skillOverlapScore: matchResponse.skill_overlap_score,
-            semanticSimilarityScore: matchResponse.semantic_similarity_score,
-            matchedSkills: matchResponse.matched_skills || [],
-            partialSkills: matchResponse.partial_skills || [],
-            missingSkills: matchResponse.missing_skills || [],
-            explanation: matchResponse.explanation,
-          });
+          match = await MatchResult.findOneAndUpdate(
+            { candidate: cp.user._id, job: job._id },
+            {
+              candidate: cp.user._id,
+              job: job._id,
+              overallScore: matchResponse.overall_score,
+              skillOverlapScore: matchResponse.skill_overlap_score,
+              semanticSimilarityScore: matchResponse.semantic_similarity_score,
+              matchedSkills: (matchResponse.matched_skills || []).map((s) => ({
+                skillName: s.skill_name,
+                normalizedName: s.normalized_name,
+                category: s.category,
+                status: s.status,
+                explanation: s.explanation,
+                evidence: s.evidence,
+                requirement: s.requirement,
+              })),
+              partialSkills: (matchResponse.partial_skills || []).map((s) => ({
+                skillName: s.skill_name,
+                normalizedName: s.normalized_name,
+                category: s.category,
+                status: s.status,
+                explanation: s.explanation,
+                evidence: s.evidence,
+                requirement: s.requirement,
+              })),
+              missingSkills: (matchResponse.missing_skills || []).map((s) => ({
+                skillName: s.skill_name,
+                normalizedName: s.normalized_name,
+                category: s.category,
+                status: s.status,
+                explanation: s.explanation,
+                evidence: s.evidence,
+                requirement: s.requirement,
+              })),
+              explanation: matchResponse.explanation,
+            },
+            { upsert: true, new: true }
+          );
         } catch (e) {
-          match = { overallScore: 0, skillOverlapScore: 0, semanticSimilarityScore: 0 };
+          console.error(`[MATCH ERROR] getRankedCandidates failed for candidate ${cp.user._id}: ${e.message}`);
+          match = { overallScore: 0, skillOverlapScore: 0, semanticSimilarityScore: 0, matchedSkills: [], partialSkills: [], missingSkills: [] };
         }
       }
 

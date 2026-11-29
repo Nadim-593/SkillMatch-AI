@@ -62,10 +62,30 @@ const uploadCv = async (req, res, next) => {
     cvDoc.extractedSkillsSummary = extractedSkills.map((s) => s.normalized_name);
     await cvDoc.save();
 
-    // 5. Link to CandidateProfile
+    // 5. Auto-populate confirmedSkills so matching works immediately after upload.
+    //    The candidate can still review and re-save on the CV Review page.
+    const autoSkills = extractedSkills
+      .filter((s) => s.normalized_name || s.skill_name)
+      .map((s) => ({
+        skillName: (s.skill_name || s.normalized_name || '').trim(),
+        normalizedName: (s.normalized_name || s.skill_name || '').trim(),
+        category: s.category || 'General',
+        proficiency: 'intermediate',
+        evidence: (s.evidence || '').trim(),
+        confidence: typeof s.confidence === 'number' ? s.confidence : 0.8,
+      }))
+      .filter((s) => s.skillName.length > 0);
+
+    const updatePayload = { currentCv: cvDoc._id };
+    if (autoSkills.length > 0) {
+      updatePayload.confirmedSkills = autoSkills;
+      updatePayload.profileCompleted = true;
+      console.log(`[CV UPLOAD] Auto-populated ${autoSkills.length} confirmedSkills for user ${req.user._id}`);
+    }
+
     await CandidateProfile.findOneAndUpdate(
       { user: req.user._id },
-      { currentCv: cvDoc._id },
+      updatePayload,
       { upsert: true, new: true }
     );
 
@@ -123,10 +143,29 @@ const submitManualText = async (req, res, next) => {
     cvDoc.extractedSkillsSummary = extractedSkills.map((s) => s.normalized_name);
     await cvDoc.save();
 
-    // 4. Link to CandidateProfile
+    // 4. Auto-populate confirmedSkills so matching works immediately after manual entry.
+    const autoSkillsManual = extractedSkills
+      .filter((s) => s.normalized_name || s.skill_name)
+      .map((s) => ({
+        skillName: (s.skill_name || s.normalized_name || '').trim(),
+        normalizedName: (s.normalized_name || s.skill_name || '').trim(),
+        category: s.category || 'General',
+        proficiency: 'intermediate',
+        evidence: (s.evidence || '').trim(),
+        confidence: typeof s.confidence === 'number' ? s.confidence : 0.8,
+      }))
+      .filter((s) => s.skillName.length > 0);
+
+    const manualUpdatePayload = { currentCv: cvDoc._id };
+    if (autoSkillsManual.length > 0) {
+      manualUpdatePayload.confirmedSkills = autoSkillsManual;
+      manualUpdatePayload.profileCompleted = true;
+      console.log(`[CV TEXT] Auto-populated ${autoSkillsManual.length} confirmedSkills for user ${req.user._id}`);
+    }
+
     await CandidateProfile.findOneAndUpdate(
       { user: req.user._id },
-      { currentCv: cvDoc._id },
+      manualUpdatePayload,
       { upsert: true, new: true }
     );
 
