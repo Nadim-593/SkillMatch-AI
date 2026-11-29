@@ -25,7 +25,6 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import PageHeader from '../../components/ui/PageHeader';
-import Footer from '../../components/layout/Footer';
 import matchService from '../../services/match.service';
 
 const ITEMS_PER_PAGE = 6;
@@ -834,9 +833,6 @@ export default function MatchesView() {
           </div>
         </div>
       )}
-
-      {/* Professional Footer Section */}
-      <Footer />
     </div>
   );
 }

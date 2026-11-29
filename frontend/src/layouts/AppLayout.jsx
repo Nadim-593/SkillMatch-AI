@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import Footer from '../components/layout/Footer';
 import {
   Brain, LayoutDashboard, User, FileText, Briefcase, BarChart2,
   BookOpen, LogOut, Menu, X, Bell, Users, Database
@@ -140,8 +141,11 @@ export default function AppLayout() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 lg:p-6 overflow-y-auto">
-          <Outlet />
+        <main className="flex-1 p-4 lg:p-6 overflow-y-auto flex flex-col justify-between">
+          <div className="flex-1">
+            <Outlet />
+          </div>
+          <Footer />
         </main>
       </div>
     </div>

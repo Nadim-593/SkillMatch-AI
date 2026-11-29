@@ -1,18 +1,36 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Brain, Heart, Shield, FileText, Info, Mail, X } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
 
 export default function Footer() {
+  const { user } = useAuth();
   const [activeModal, setActiveModal] = useState(null);
 
-  const quickLinks = [
-    { label: 'Dashboard', to: '/candidate/dashboard' },
-    { label: 'My Profile', to: '/candidate/profile' },
-    { label: 'Browse Jobs', to: '/candidate/jobs' },
-    { label: 'CV Upload & Review', to: '/candidate/cv' },
-    { label: 'Match Reports', to: '/candidate/matches' },
-    { label: 'History', to: '/candidate/history' },
-  ];
+  const quickLinksByRole = {
+    candidate: [
+      { label: 'Dashboard', to: '/candidate/dashboard' },
+      { label: 'My Profile', to: '/candidate/profile' },
+      { label: 'Browse Jobs', to: '/candidate/jobs' },
+      { label: 'CV Upload & Review', to: '/candidate/cv' },
+      { label: 'Match Reports', to: '/candidate/matches' },
+      { label: 'History', to: '/candidate/history' },
+    ],
+    recruiter: [
+      { label: 'Dashboard', to: '/recruiter/dashboard' },
+      { label: 'Job Postings', to: '/recruiter/jobs' },
+      { label: 'Ranked Candidates', to: '/recruiter/candidates' },
+    ],
+    admin: [
+      { label: 'Dashboard', to: '/admin/dashboard' },
+      { label: 'Users', to: '/admin/users' },
+      { label: 'All Jobs', to: '/admin/jobs' },
+      { label: 'Skill Taxonomy', to: '/admin/skills' },
+      { label: 'Learning Resources', to: '/admin/resources' },
+    ],
+  };
+
+  const quickLinks = (user?.role && quickLinksByRole[user.role]) || quickLinksByRole.candidate;
 
   const features = [
     { label: 'AI Job Matching', desc: 'Hybrid 60% skill overlap + 40% dense semantic similarity' },
