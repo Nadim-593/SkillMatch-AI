@@ -48,6 +48,9 @@ Thumbs.db
 coverage/
 .nyc_output/
 .pytest_cache/
+
+# Local database
+data/
 htmlcov/
 
 # Sentence Transformers model cache

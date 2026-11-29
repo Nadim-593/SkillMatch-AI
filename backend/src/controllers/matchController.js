@@ -178,7 +178,9 @@ const getRankedJobsForCandidate = async (req, res, next) => {
     }
 
     const candidateProfile = await CandidateProfile.findOne({ user: candidateId });
-    if (!candidateProfile || (candidateProfile.confirmedSkills || []).length === 0) {
+    const hasProfileSkills = Boolean(candidateProfile && (candidateProfile.confirmedSkills || []).length > 0);
+
+    if (!hasProfileSkills) {
       // If candidate has not completed skills yet, return jobs unranked
       const unranked = openJobs.map((j) => ({
         job: j,
@@ -188,7 +190,7 @@ const getRankedJobsForCandidate = async (req, res, next) => {
         matchedCount: 0,
         missingCount: (j.requiredSkills || []).length,
       }));
-      return res.status(200).json({ success: true, rankedJobs: unranked });
+      return res.status(200).json({ success: true, hasProfileSkills: false, rankedJobs: unranked });
     }
 
     // Check existing match results in MongoDB
@@ -275,6 +277,7 @@ const getRankedJobsForCandidate = async (req, res, next) => {
 
     res.status(200).json({
       success: true,
+      hasProfileSkills: true,
       rankedJobs: rankedList,
     });
   } catch (error) {

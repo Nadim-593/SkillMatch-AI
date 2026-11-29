@@ -16,14 +16,20 @@ const candidateRouter = require('./routes/candidates');
 const matchRouter = require('./routes/matches');
 const jobRouter = require('./routes/jobs');
 const { seedLearningResources } = require('./config/seedResources');
+const { seedSampleJobs } = require('./config/seedJobs');
 
 // Validate environment variables
 validateEnv();
 
 // Connect to database (skip in test mode unless explicit)
 if (process.env.NODE_ENV !== 'test') {
-  connectDB().then(() => {
-    seedLearningResources().catch(() => {});
+  connectDB().then(async () => {
+    try {
+      await seedLearningResources();
+      await seedSampleJobs();
+    } catch (e) {
+      console.warn('[WARN] Seeding warning:', e.message);
+    }
   });
 }
 

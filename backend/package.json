@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
+    "seed": "node src/config/runSeed.js",
     "test": "jest --runInBand --forceExit"
   },
   "keywords": [

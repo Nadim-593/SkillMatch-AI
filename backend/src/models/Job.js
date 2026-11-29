@@ -54,8 +54,34 @@ const jobSchema = new mongoose.Schema(
     },
     jobType: {
       type: String,
-      enum: ['full-time', 'part-time', 'contract', 'internship'],
+      enum: ['full-time', 'part-time', 'contract', 'internship', 'Full-time', 'Part-time', 'Contract', 'Internship', 'Remote', 'Hybrid'],
       default: 'full-time',
+    },
+    employmentType: {
+      type: String,
+      enum: ['Full-time', 'Part-time', 'Contract', 'Internship', 'Remote', 'Hybrid'],
+      default: 'Full-time',
+    },
+    category: {
+      type: String,
+      default: 'Full Stack',
+      trim: true,
+      index: true,
+    },
+    experienceLevel: {
+      type: String,
+      enum: ['Entry-level', 'Junior', 'Mid-level', 'Senior', 'Lead', 'Internship'],
+      default: 'Mid-level',
+      index: true,
+    },
+    salaryRange: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    postedDate: {
+      type: Date,
+      default: Date.now,
     },
     description: {
       type: String,
