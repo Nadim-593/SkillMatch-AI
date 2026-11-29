@@ -146,7 +146,7 @@ pip install -r requirements.txt
 
 Run the service using the real module path. For example, if the entry point is `main.py`:
 ```bash
-uvicorn main:app --reload --host 127.0.0.1 --port 8000
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 Confirm the actual folder and module names in the repository; these are examples.
 
