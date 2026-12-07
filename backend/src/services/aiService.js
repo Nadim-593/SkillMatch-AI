@@ -1,11 +1,11 @@
 const axios = require('axios');
 
-const AI_BASE_URL = process.env.AI_SERVICE_URL || 'http://127.0.0.1:8000';
+const AI_BASE_URL = (process.env.AI_SERVICE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '');
 const AI_API_KEY = process.env.AI_SERVICE_API_KEY || '';
 
 const aiClient = axios.create({
   baseURL: AI_BASE_URL,
-  timeout: 45000,
+  timeout: 60000,
   headers: {
     'X-API-Key': AI_API_KEY,
   },
