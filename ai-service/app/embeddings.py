@@ -1,6 +1,10 @@
+import gc
+import os
 import numpy as np
 from typing import List, Optional
 import logging
+
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
 logger = logging.getLogger(__name__)
 
@@ -11,10 +15,13 @@ def get_model():
     global _model
     if _model is None:
         try:
+            import torch
+            torch.set_num_threads(1)
             from sentence_transformers import SentenceTransformer
             from app.config import settings
             logger.info(f"Loading embedding model: {settings.MODEL_NAME}")
-            _model = SentenceTransformer(settings.MODEL_NAME)
+            _model = SentenceTransformer(settings.MODEL_NAME, device="cpu")
+            gc.collect()
             logger.info("Embedding model loaded successfully.")
         except Exception as e:
             logger.warning(f"Could not load SentenceTransformer: {e}. Semantic matching will use fallback.")

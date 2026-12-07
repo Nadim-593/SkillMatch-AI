@@ -22,10 +22,6 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     logger.info("Starting SkillMatch AI service...")
     settings.validate()
-    try:
-        get_model()
-    except Exception as e:
-        logger.warning(f"Embedding model preload notice: {e}")
     yield
     logger.info("SkillMatch AI service stopped.")
 
