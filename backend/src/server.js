@@ -21,18 +21,6 @@ const { seedSampleJobs } = require('./config/seedJobs');
 // Validate environment variables
 validateEnv();
 
-// Connect to database (skip in test mode unless explicit)
-if (process.env.NODE_ENV !== 'test') {
-  connectDB().then(async () => {
-    try {
-      await seedLearningResources();
-      await seedSampleJobs();
-    } catch (e) {
-      console.warn('[WARN] Seeding warning:', e.message);
-    }
-  });
-}
-
 const app = express();
 
 // Security middleware
@@ -79,10 +67,27 @@ app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
 
+const startServer = async () => {
+  try {
+    await connectDB();
+    try {
+      await seedLearningResources();
+      await seedSampleJobs();
+    } catch (e) {
+      console.warn('[WARN] Seeding warning:', e.message);
+    }
+
+    app.listen(PORT, () => {
+      console.log(`[INFO] Express server running on port ${PORT}`);
+    });
+  } catch (err) {
+    console.error('[FATAL] Failed to start server:', err.message);
+    process.exit(1);
+  }
+};
+
 if (process.env.NODE_ENV !== 'test') {
-  app.listen(PORT, () => {
-    console.log(`[INFO] Express server running on port ${PORT}`);
-  });
+  startServer();
 }
 
 module.exports = app;

@@ -1,4 +1,5 @@
 const required = [
+  'MONGODB_URI',
   'JWT_SECRET',
   'AI_SERVICE_URL',
 ];
